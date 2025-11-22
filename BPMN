@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI"
+             targetNamespace="http://example.com/bpmn/helpdesk"
+             id="Definitions_HelpdeskWA">
+
+  <!-- Collaboration with two participants: User (chatbot) and Helpdesk -->
+  <collaboration id="Collab_HelpdeskWA">
+    <participant id="Participant_User" name="User / Chatbot" processRef="Process_UserChatbot" />
+    <participant id="Participant_Helpdesk" name="Helpdesk" processRef="Process_Helpdesk" />
+
+    <!-- Message definitions -->
+    <message id="Message_UserToAdmin" name="Chatbot -> Admin: Escalation" />
+    <message id="Message_AdminToUser" name="Admin -> User: Answer" />
+    <message id="Message_AdminToTech" name="Admin -> TimTeknis: Request" />
+    <message id="Message_TechToAdmin" name="TimTeknis -> Admin: Response" />
+
+    <!-- Message flows between participants -->
+    <messageFlow id="MF_User_to_Admin" name="Escalation" sourceRef="Task_ChatbotForward" targetRef="Task_AdminReceive" messageRef="Message_UserToAdmin" />
+    <messageFlow id="MF_Admin_to_User" name="Answer to User" sourceRef="Task_AdminSendToUser" targetRef="Task_UserReceiveAnswer" messageRef="Message_AdminToUser" />
+    <messageFlow id="MF_Admin_to_Tech" name="Escalate to TimTeknis" sourceRef="Task_AdminEscalate" targetRef="Task_TechReceive" messageRef="Message_AdminToTech" />
+    <messageFlow id="MF_Tech_to_Admin" name="Tech response" sourceRef="Task_TechRespond" targetRef="Task_AdminReceiveFromTech" messageRef="Message_TechToAdmin" />
+  </collaboration>
+
+  <!-- PROCESS: User / Chatbot (simple process that sends escalation) -->
+  <process id="Process_UserChatbot" isExecutable="false">
+    <startEvent id="Start_User" name="User interaction (chatbot)">
+      <outgoing>Flow_User_Start_to_Forward</outgoing>
+    </startEvent>
+
+    <task id="Task_ChatbotForward" name="Chatbot: Forward to Admin (escalation)" >
+      <incoming>Flow_User_Start_to_Forward</incoming>
+      <outgoing>Flow_Forward_to_EndUserReceive</outgoing>
+    </task>
+
+    <sequenceFlow id="Flow_User_Start_to_Forward" sourceRef="Start_User" targetRef="Task_ChatbotForward" />
+
+    <task id="Task_UserReceiveAnswer" name="User: Receive answer" />
+    <sequenceFlow id="Flow_Forward_to_EndUserReceive" sourceRef="Task_ChatbotForward" targetRef="Task_UserReceiveAnswer" />
+
+    <endEvent id="End_User" name="End (user)" />
+    <sequenceFlow id="Flow_User_Answer_to_End" sourceRef="Task_UserReceiveAnswer" targetRef="End_User" />
+  </process>
+
+  <!-- PROCESS: Helpdesk (detailed, with lanes) -->
+  <process id="Process_Helpdesk" isExecutable="true">
+    <!-- lane set -->
+    <laneSet id="LaneSet_Helpdesk">
+      <lane id="Lane_Admin" name="Admin Helpdesk">
+        <flowNodeRef>Task_AdminReceive</flowNodeRef>
+        <flowNodeRef>Task_AdminAnalyze</flowNodeRef>
+        <flowNodeRef>Gateway_AdminCanAnswer</flowNodeRef>
+        <flowNodeRef>Task_AdminComposeAnswer</flowNodeRef>
+        <flowNodeRef>Task_AdminEscalate</flowNodeRef>
+        <flowNodeRef>Task_AdminReceiveFromTech</flowNodeRef>
+        <flowNodeRef>Task_AdminSendToUser</flowNodeRef>
+      </lane>
+      <lane id="Lane_TimTeknis" name="Tim Teknis">
+        <flowNodeRef>Task_TechReceive</flowNodeRef>
+        <flowNodeRef>Task_TechAnalyze</flowNodeRef>
+        <flowNodeRef>Task_TechRespond</flowNodeRef>
+      </lane>
+    </laneSet>
+
+    <!-- Flow elements in Helpdesk process -->
+    <startEvent id="Start_Helpdesk" name="Start: Chatbot forwarded ticket">
+      <incoming>Flow_User_to_Helpdesk_Start</incoming>
+      <outgoing>Flow_Start_to_Receive</outgoing>
+    </startEvent>
+
+    <task id="Task_AdminReceive" name="Admin: Receive message from Chatbot">
+      <incoming>Flow_Start_to_Receive</incoming>
+      <outgoing>Flow_Receive_to_Analyze</outgoing>
+    </task>
+
+    <task id="Task_AdminAnalyze" name="Admin: Read & analyze question">
+      <incoming>Flow_Receive_to_Analyze</incoming>
+      <outgoing>Flow_Analyze_to_Gateway</outgoing>
+    </task>
+
+    <exclusiveGateway id="Gateway_AdminCanAnswer" name="Can Admin answer?">
+      <incoming>Flow_Analyze_to_Gateway</incoming>
+      <outgoing>Flow_Gateway_to_Answer</outgoing>
+      <outgoing>Flow_Gateway_to_Escalate</outgoing>
+    </exclusiveGateway>
+
+    <!-- Path: Admin can answer -->
+    <task id="Task_AdminComposeAnswer" name="Admin: Compose answer">
+      <incoming>Flow_Gateway_to_Answer</incoming>
+      <outgoing>Flow_AdminCompose_to_Send</outgoing>
+    </task>
+
+    <sendTask id="Task_AdminSendToUser" name="Admin: Send answer to User">
+      <incoming>Flow_AdminCompose_to_Send</incoming>
+      <outgoing>Flow_Send_to_End</outgoing>
+    </sendTask>
+
+    <endEvent id="End_Helpdesk_Success" name="End: Answered by Admin">
+      <incoming>Flow_Send_to_End</incoming>
+    </endEvent>
+
+    <!-- Path: Admin escalates to Tim Teknis -->
+    <task id="Task_AdminEscalate" name="Admin: Escalate to Tim Teknis">
+      <incoming>Flow_Gateway_to_Escalate</incoming>
+      <outgoing>Flow_AdminEscalate_to_TechReceive</outgoing>
+    </task>
+
+    <task id="Task_TechReceive" name="Tim Teknis: Receive request">
+      <incoming>Flow_AdminEscalate_to_TechReceive</incoming>
+      <outgoing>Flow_TechReceive_to_Analyze</outgoing>
+    </task>
+
+    <task id="Task_TechAnalyze" name="Tim Teknis: Analyze request">
+      <incoming>Flow_TechReceive_to_Analyze</incoming>
+      <outgoing>Flow_TechAnalyze_to_Respond</outgoing>
+    </task>
+
+    <task id="Task_TechRespond" name="Tim Teknis: Prepare response">
+      <incoming>Flow_TechAnalyze_to_Respond</incoming>
+      <outgoing>Flow_TechRespond_to_AdminReceiveFromTech</outgoing>
+    </task>
+
+    <task id="Task_AdminReceiveFromTech" name="Admin: Receive response from Tim Teknis">
+      <incoming>Flow_TechRespond_to_AdminReceiveFromTech</incoming>
+      <outgoing>Flow_AdminReceiveFromTech_to_SendFinal</outgoing>
+    </task>
+
+    <task id="Task_AdminSendFinal" name="Admin: Send final answer to User"/>
+
+    <endEvent id="End_Helpdesk_Final" name="End: Answer sent to User">
+      <incoming>Flow_AdminSendFinal_to_End</incoming>
+    </endEvent>
+
+    <!-- Sequence Flows -->
+    <sequenceFlow id="Flow_User_to_Helpdesk_Start" sourceRef="Task_ChatbotForward" targetRef="Start_Helpdesk" />
+    <sequenceFlow id="Flow_Start_to_Receive" sourceRef="Start_Helpdesk" targetRef="Task_AdminReceive" />
+    <sequenceFlow id="Flow_Receive_to_Analyze" sourceRef="Task_AdminReceive" targetRef="Task_AdminAnalyze" />
+    <sequenceFlow id="Flow_Analyze_to_Gateway" sourceRef="Task_AdminAnalyze" targetRef="Gateway_AdminCanAnswer" />
+
+    <sequenceFlow id="Flow_Gateway_to_Answer" sourceRef="Gateway_AdminCanAnswer" targetRef="Task_AdminComposeAnswer" />
+    <sequenceFlow id="Flow_AdminCompose_to_Send" sourceRef="Task_AdminComposeAnswer" targetRef="Task_AdminSendToUser" />
+    <sequenceFlow id="Flow_Send_to_End" sourceRef="Task_AdminSendToUser" targetRef="End_Helpdesk_Success" />
+
+    <sequenceFlow id="Flow_Gateway_to_Escalate" sourceRef="Gateway_AdminCanAnswer" targetRef="Task_AdminEscalate" />
+    <sequenceFlow id="Flow_AdminEscalate_to_TechReceive" sourceRef="Task_AdminEscalate" targetRef="Task_TechReceive" />
+    <sequenceFlow id="Flow_TechReceive_to_Analyze" sourceRef="Task_TechReceive" targetRef="Task_TechAnalyze" />
+    <sequenceFlow id="Flow_TechAnalyze_to_Respond" sourceRef="Task_TechAnalyze" targetRef="Task_TechRespond" />
+    <sequenceFlow id="Flow_TechRespond_to_AdminReceiveFromTech" sourceRef="Task_TechRespond" targetRef="Task_AdminReceiveFromTech" />
+    <sequenceFlow id="Flow_AdminReceiveFromTech_to_SendFinal" sourceRef="Task_AdminReceiveFromTech" targetRef="Task_AdminSendFinal" />
+    <sequenceFlow id="Flow_AdminSendFinal_to_End" sourceRef="Task_AdminSendFinal" targetRef="End_Helpdesk_Final" />
+
+  </process>
+
+  <!-- BPMN DI (diagram) - basic layout so importers show shapes -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_HelpdeskWA">
+    <bpmndi:BPMNPlane id="BPMNPlane_Collab" bpmnElement="Collab_HelpdeskWA">
+
+      <!-- Participants (pools) -->
+      <bpmndi:BPMNShape id="ParticipantShape_User" bpmnElement="Participant_User">
+        <omgdc:Bounds x="50" y="50" width="600" height="120"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="ParticipantShape_Helpdesk" bpmnElement="Participant_Helpdesk">
+        <omgdc:Bounds x="50" y="200" width="900" height="400"/>
+      </bpmndi:BPMNShape>
+
+      <!-- User process shapes -->
+      <bpmndi:BPMNShape id="StartShape_User" bpmnElement="Start_User">
+        <omgdc:Bounds x="120" y="90" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_ChatbotForward" bpmnElement="Task_ChatbotForward">
+        <omgdc:Bounds x="180" y="80" width="140" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_UserReceiveAnswer" bpmnElement="Task_UserReceiveAnswer">
+        <omgdc:Bounds x="350" y="80" width="140" height="50"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Helpdesk process shapes (Admin lane area) -->
+      <bpmndi:BPMNShape id="StartShape_Helpdesk" bpmnElement="Start_Helpdesk">
+        <omgdc:Bounds x="120" y="260" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_AdminReceive" bpmnElement="Task_AdminReceive">
+        <omgdc:Bounds x="180" y="250" width="140" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_AdminAnalyze" bpmnElement="Task_AdminAnalyze">
+        <omgdc:Bounds x="350" y="250" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GatewayShape_AdminCanAnswer" bpmnElement="Gateway_AdminCanAnswer">
+        <omgdc:Bounds x="540" y="250" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="TaskShape_AdminCompose" bpmnElement="Task_AdminComposeAnswer">
+        <omgdc:Bounds x="620" y="220" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_AdminSendToUser" bpmnElement="Task_AdminSendToUser">
+        <omgdc:Bounds x="800" y="220" width="140" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndShape_Helpdesk_Success" bpmnElement="End_Helpdesk_Success">
+        <omgdc:Bounds x="960" y="230" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Escalation path shapes -->
+      <bpmndi:BPMNShape id="TaskShape_AdminEscalate" bpmnElement="Task_AdminEscalate">
+        <omgdc:Bounds x="620" y="300" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_TechReceive" bpmnElement="Task_TechReceive">
+        <omgdc:Bounds x="800" y="300" width="140" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_TechAnalyze" bpmnElement="Task_TechAnalyze">
+        <omgdc:Bounds x="960" y="300" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_TechRespond" bpmnElement="Task_TechRespond">
+        <omgdc:Bounds x="1160" y="300" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_AdminReceiveFromTech" bpmnElement="Task_AdminReceiveFromTech">
+        <omgdc:Bounds x="1360" y="300" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TaskShape_AdminSendFinal" bpmnElement="Task_AdminSendFinal">
+        <omgdc:Bounds x="1540" y="300" width="160" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndShape_Helpdesk_Final" bpmnElement="End_Helpdesk_Final">
+        <omgdc:Bounds x="1720" y="310" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Basic message flow visual connectors (diagrams) omitted for brevity; importers will map messageFlow elements -->
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</definitions>
